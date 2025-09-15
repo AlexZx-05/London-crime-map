@@ -1,0 +1,7 @@
+Flask
+pandas
+geopandas
+folium
+shapely
+scikit-learn
+matplotlib

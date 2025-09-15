@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>London Crime Map</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+  <!-- Tailwind CSS CDN for modern styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* Full height for map container */
+    html, body {
+    height: 100%; /* Make the body fill the viewport */
+    margin: 0;
+    font-family: 'Arial', sans-serif;
+  }
+
+  #map {
+    height: 80vh;
+    width: 100%;
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
+
+  </style>
+</head>
+
+<body class="p-4 md:p-8 bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50">
+
+  <header class="text-center mb-6">
+    <h1 class="text-4xl font-bold text-gray-800">London Crime Map</h1>
+    <p class="text-gray-500 mt-2">Visualizing crime incidents across London neighborhoods</p>
+  </header>
+
+  <!-- Filters -->
+  <section class="flex flex-col md:flex-row gap-4 mb-6 justify-center items-center">
+    <select id="crimeFilter" class="p-2 border rounded-md shadow-sm">
+      <option value="">All Crime Types</option>
+      <option value="Robbery">Robbery</option>
+      <option value="Burglary">Burglary</option>
+      <option value="Theft">Theft</option>
+      <option value="Assault">Assault</option>
+    </select>
+
+    <select id="safetyFilter" class="p-2 border rounded-md shadow-sm">
+      <option value="">All Safety Levels</option>
+      <option value="Safe">Safe</option>
+      <option value="Unsafe">Unsafe</option>
+    </select>
+
+    <button id="applyFilters"
+      class="bg-blue-600 text-white px-4 py-2 rounded-md shadow hover:bg-blue-700 transition">Apply Filters</button>
+  </section>
+
+  <!-- Map -->
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+  <script>
+  // Initialize map centered on London
+  const map = L.map('map').setView([51.505, -0.09], 11);
+
+  // Add OpenStreetMap tiles
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
+
+  let markersLayer = L.layerGroup().addTo(map);
+  let crimeData = [];
+
+  // Fetch crime data
+  async function fetchCrimeData() {
+    try {
+      const res = await fetch('/crime_data'); // Backend endpoint
+      if (!res.ok) throw new Error('Failed to fetch data');
+      crimeData = await res.json();
+      computeSafety(); // compute Safe/Unsafe based on crime counts
+      renderMarkers(crimeData);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  // Compute Safe/Unsafe dynamically
+  function computeSafety() {
+    const locationCounts = {};
+
+    // Count crimes at each location
+    crimeData.forEach(crime => {
+      const key = `${crime.Latitude.toFixed(5)}|${crime.Longitude.toFixed(5)}`;
+      if (!locationCounts[key]) locationCounts[key] = 0;
+      locationCounts[key]++;
+    });
+
+    // Assign Safety based on count
+    crimeData.forEach(crime => {
+      const key = `${crime.Latitude.toFixed(5)}|${crime.Longitude.toFixed(5)}`;
+      crime.Safety = locationCounts[key] > 1 ? 'Unsafe' : 'Safe';
+    });
+  }
+
+  // Render markers on map
+  function renderMarkers(data) {
+    markersLayer.clearLayers(); // Clear old markers
+
+    data.forEach(crime => {
+      if (crime.Latitude >= -90 && crime.Latitude <= 90 && crime.Longitude >= -180 && crime.Longitude <= 180) {
+        const markerColor = crime.Safety === 'Safe' ? 'green' : 'red';
+
+        const marker = L.circleMarker([crime.Latitude, crime.Longitude], {
+          color: markerColor,
+          radius: 7,
+          fillOpacity: 0.7
+        }).addTo(markersLayer);
+
+        const popupContent = `
+          <div class="text-sm">
+            <strong>Crime ID:</strong> ${crime['Crime ID']}<br>
+            <strong>Month:</strong> ${crime['Month']}<br>
+            <strong>Reported by:</strong> ${crime['Reported by']}<br>
+            <strong>Location:</strong> ${crime['Location']}<br>
+            <strong>Crime type:</strong> ${crime['Crime type']}<br>
+            <strong>Safety:</strong> ${crime['Safety']}
+          </div>
+        `;
+        marker.bindPopup(popupContent);
+      }
+    });
+  }
+
+  // Filter data based on dropdowns
+  function applyFilters() {
+    const crimeType = document.getElementById('crimeFilter').value;
+    const safety = document.getElementById('safetyFilter').value;
+
+    const filtered = crimeData.filter(crime => {
+      return (crimeType === '' || crime['Crime type'] === crimeType) &&
+             (safety === '' || crime.Safety === safety);
+    });
+
+    renderMarkers(filtered);
+  }
+
+  document.getElementById('applyFilters').addEventListener('click', applyFilters);
+
+  // Initial fetch
+  fetchCrimeData();
+</script>
+
+</body>
+
+</html>
